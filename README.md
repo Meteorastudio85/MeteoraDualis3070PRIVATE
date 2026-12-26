@@ -2,13 +2,13 @@
 
 © 2026 Meteora Plugins. Tutti i diritti riservati. Vedi `LICENSE.txt`.
 
-Compressore/limiter dual mono (VST3 / AU / Standalone) ricavato dalle catture Scriba Sweep del Fostex 3070.
+Compressore/limiter dual mono (VST3 / AU / Standalone) ricavato dalle catture Scriba Capture del Fostex 3070.
 I due canali sono diversi tra loro, come sull'hardware, e si possono collegare in stereo con la levetta LINK.
 
 ## Compilazione
 
-Carica la cartella su GitHub: il workflow `.github/workflows/build.yml` parte da solo a ogni push
-(oppure da *Actions → Build Dualis 3070 → Run workflow*). Negli *Artifacts* trovi:
+Carica la cartella su GitHub: a ogni push partono da soli *Build Windows* e *Build macOS* (oppure da *Actions → Run
+workflow*). Se GitHub non trova un Mac libero, *Build macOS* riprova da solo fino a 8 volte. Negli *Artifacts* trovi:
 
 - `MeteoraPlugins-Dualis3070-Windows` → VST3 + Standalone + LICENSE.txt
 - `MeteoraPlugins-Dualis3070-macOS` → VST3 + AU + Standalone + LICENSE.txt (Intel e Apple Silicon)

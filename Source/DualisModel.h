@@ -4,7 +4,7 @@
 #include <algorithm>
 
 // =============================================================================
-//  Modello del Fostex 3070, calibrato sulle catture Scriba Sweep (novembre 2026)
+//  Modello del Fostex 3070, calibrato sulle catture Scriba Capture (novembre 2026)
 //
 //  Tutti i numeri misurati stanno qui: se rifai una cattura basta aggiornarli.
 // =============================================================================
