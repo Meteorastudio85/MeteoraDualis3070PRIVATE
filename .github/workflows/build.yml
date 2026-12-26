@@ -1,40 +1,24 @@
-name: Build Dualis 3070
+name: Build Windows
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
   build:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-          - name: macOS
-            os: macos-latest
-
+    name: Windows
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configure (Windows)
-        if: runner.os == 'Windows'
+      - name: Configure
         run: cmake -B build -A x64
-
-      - name: Configure (macOS)
-        if: runner.os == 'macOS'
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 
       - name: Build
         run: cmake --build build --config Release --parallel 4
 
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
+      - name: Package
         shell: pwsh
         run: |
           $dst = "MeteoraPlugins-Dualis3070-Windows"
@@ -44,8 +28,39 @@ jobs:
           Copy-Item "LICENSE.txt" "$dst/LICENSE.txt"
           Compress-Archive -Path $dst -DestinationPath "$dst.zip"
 
-      - name: Package (macOS)
-        if: runner.os == 'macOS'
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        name: Build macOS
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: macOS
+    # Tentativi dispari: Mac Apple Silicon. Tentativi pari: Mac Intel.
+    # Il plugin e' universale (Intel + Apple Silicon) in entrambi i casi.
+    runs-on: ${{ contains(fromJSON('[2, 4, 6, 8]'), fromJSON(github.run_attempt)) && 'macos-15-intel' || 'macos-15' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Package
         run: |
           DST="MeteoraPlugins-Dualis3070-macOS"
           mkdir -p "$DST"
@@ -58,5 +73,63 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: MeteoraPlugins-Dualis3070-${{ matrix.name }}
+          name: MeteoraPlugins-Dualis3070-macOS
+          path: MeteoraPlugins-Dualis3070-*.zip
+
+  retry:
+    name: Riprova se manca il Mac
+    needs: build
+    if: ${{ always() && needs.build.result != 'success' && fromJSON(github.run_attempt) < 8 }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Avvia il nuovo tentativo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run retry-macos.yml --ref "${{ github.event.repository.default_branch }}" -f run_id="${{ github.run_id }}" -f attempt="${{ github.run_attempt }}"
+
+        with:
+        name: Retry macOS
+
+# Lo avvia da solo "Build macOS" quando GitHub non trova un Mac libero.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      attempt:
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      ATTEMPT: ${{ inputs.attempt }}
+    steps:
+      - name: Rilancia solo se il Mac non e' mai arrivato
+        run: |
+          JOB=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --jq '.jobs[] | select(.name == "macOS") | .id')
+          MSG=$(gh api "repos/$GH_REPO/check-runs/$JOB/annotations" --jq '.[].message')
+          echo "$MSG"
+          if ! echo "$MSG" | grep -qi "not acquired"; then
+            echo "Il job non e' fallito per mancanza di Mac: nessun nuovo tentativo."
+            exit 0
+          fi
+          for i in $(seq 1 30); do
+            [ "$(gh run view "$RUN_ID" --json status --jq .status)" = "completed" ] && break
+            sleep 10
+          done
+          gh run rerun "$RUN_ID"
+
+          name: MeteoraPlugins-Dualis3070-Windows
           path: MeteoraPlugins-Dualis3070-*.zip
